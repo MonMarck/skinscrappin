@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skinmaker Terminal</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            background-color: #050505;
+            color: #33ff33;
+            font-family: 'VT323', monospace;
+            overflow: hidden;
+        }
+
+        .crt::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        .container {
+            display: flex;
+            height: 100%;
+            padding: 20px;
+            box-sizing: border-box;
+            position: relative;
+            z-index: 3;
+        }
+
+        .terminal {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border: 2px solid #33ff33;
+            padding: 20px;
+            margin-right: 20px;
+            background-color: rgba(0, 20, 0, 0.8);
+            box-shadow: inset 0 0 18px rgba(51, 255, 51, 0.5);
+        }
+
+        .viewer-3d {
+            flex: 1;
+            border: 2px solid #33ff33;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #000;
+            position: relative;
+        }
+
+        #log {
+            flex: 1;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            padding-right: 10px;
+            font-size: 1.2rem;
+            text-shadow: 0 0 5px #33ff33;
+        }
+
+        .input-area {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        input[type="text"] {
+            background-color: transparent;
+            border: 1px solid #33ff33;
+            color: #33ff33;
+            font-family: 'VT323', monospace;
+            font-size: 1.2rem;
+            padding: 10px;
+            outline: none;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .btn {
+            background-color: transparent;
+            border: 1px solid #33ff33;
+            color: #33ff33;
+            font-family: 'VT323', monospace;
+            font-size: 1.2rem;
+            padding: 10px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background-color: #33ff33;
+            color: #000;
+        }
+
+        .file-label {
+            display: inline-block;
+            border: 1px dashed #33ff33;
+            padding: 10px;
+            cursor: pointer;
+            text-align: center;
+            margin-bottom: 10px;
+            transition: all 0.2s;
+        }
+
+        .file-label:hover {
+            background-color: rgba(51, 255, 51, 0.2);
+        }
+
+        #cube-container {
+            width: 300px;
+            height: 300px;
+            perspective: 1000px;
+        }
+
+        .cube {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            animation: spin 10s infinite linear;
+        }
+
+        .face {
+            position: absolute;
+            width: 300px;
+            height: 300px;
+            background-color: rgba(51, 255, 51, 0.1);
+            border: 2px solid #33ff33;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            background-size: cover;
+            background-position: center;
+        }
+
+        .front  { transform: rotateY(  0deg) translateZ(150px); }
+        .right  { transform: rotateY( 90deg) translateZ(150px); }
+        .back   { transform: rotateY(180deg) translateZ(150px); }
+        .left   { transform: rotateY(-90deg) translateZ(150px); }
+        .top    { transform: rotateX( 90deg) translateZ(150px); }
+        .bottom { transform: rotateX(-90deg) translateZ(150px); }
+
+        @keyframes spin {
+            from { transform: rotateX(-20deg) rotateY(0deg); }
+            to { transform: rotateX(-20deg) rotateY(360deg); }
+        }
+
+        .blink {
+            animation: blinker 1s linear infinite;
+        }
+
+        @keyframes blinker {
+            50% { opacity: 0; }
+        }
+    </style>
+</head>
+<body class="crt">
+    <div class="container">
+        <div class="terminal">
+            <h2>SYSTEM TERMINAL v2.4 <span class="blink">_</span></h2>
+            <div id="log">
+                <div>> INITIALIZING SKINMAKER AGENT PROTOCOL...</div>
+                <div>> WAITING FOR INPUT...</div>
+            </div>
+            
+            <div class="input-area">
+                <label class="file-label" id="file-label">
+                    [ CLICK TO ATTACH REFERENCE IMAGE ]
+                    <input type="file" id="imageInput" accept="image/jpeg, image/png, image/webp, image/heic">
+                </label>
+                <div id="file-name" style="font-size: 1rem; text-align: center; margin-bottom: 10px; display: none;"></div>
+
+                <input type="text" id="promptInput" placeholder="ENTER SKIN CONCEPT PROMPT..." autocomplete="off">
+                <button class="btn" id="generateBtn">EXECUTE GENERATION SEQUENCE</button>
+            </div>
+        </div>
+        
+        <div class="viewer-3d">
+            <h2 style="position: absolute; top: 10px; left: 20px;">HOLOGRAPHIC PROXY</h2>
+            <div id="cube-container">
+                <div class="cube" id="proxy-cube">
+                    <div class="face front">FRONT</div>
+                    <div class="face back">BACK</div>
+                    <div class="face right">RIGHT</div>
+                    <div class="face left">LEFT</div>
+                    <div class="face top">TOP</div>
+                    <div class="face bottom">BOTTOM</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const logEl = document.getElementById('log');
+        const generateBtn = document.getElementById('generateBtn');
+        const promptInput = document.getElementById('promptInput');
+        const imageInput = document.getElementById('imageInput');
+        const fileLabel = document.getElementById('file-label');
+        const fileNameDisplay = document.getElementById('file-name');
+        const cubeFaces = document.querySelectorAll('.face');
+        const body = document.body;
+
+        let selectedFile = null;
+
+        imageInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                selectedFile = e.target.files[0];
+                fileLabel.style.borderColor = '#ff3300';
+                fileLabel.style.color = '#ff3300';
+                fileLabel.innerText = '[ IMAGE ATTACHED ]';
+                fileNameDisplay.innerText = '> ' + selectedFile.name;
+                fileNameDisplay.style.display = 'block';
+                logMsg('SYS', `ATTACHED REFERENCE FILE: ${selectedFile.name} (${Math.round(selectedFile.size/1024)} KB)`);
+            }
+        });
+
+        function logMsg(agent, msg) {
+            const div = document.createElement('div');
+            div.innerHTML = `<strong>[${agent}]</strong>: ${msg}`;
+            logEl.appendChild(div);
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        async function uploadFileToGCS(file) {
+            logMsg('SYS', 'REQUESTING SECURE UPLOAD UPLINK...');
+            
+            // 1. Get Signed URL
+            const urlResponse = await fetch(`/api/get-upload-url?filename=${encodeURIComponent(file.name)}`);
+            if (!urlResponse.ok) {
+                throw new Error("FAILED TO OBTAIN UPLINK TOKEN");
+            }
+            const urlData = await urlResponse.json();
+            
+            logMsg('SYS', `UPLINK GRANTED. TRANSMITTING DATA TO SECTOR: ${urlData.object_name}...`);
+            
+            // 2. Upload file directly to GCS using PUT
+            const uploadResponse = await fetch(urlData.upload_url, {
+                method: 'PUT',
+                body: file,
+                headers: {
+                    'Content-Type': 'application/octet-stream'
+                }
+            });
+
+            if (!uploadResponse.ok) {
+                throw new Error("TRANSMISSION INTERCEPTED OR FAILED");
+            }
+
+            logMsg('SYS', 'TRANSMISSION COMPLETE. GCS URI ESTABLISHED.');
+            return urlData.gs_uri;
+        }
+
+        generateBtn.addEventListener('click', async () => {
+            const prompt = promptInput.value.trim();
+            if (!prompt) {
+                logMsg('SYS', 'ERROR: MISSING CONCEPT PROMPT.');
+                return;
+            }
+
+            generateBtn.disabled = true;
+            generateBtn.innerText = 'PROCESSING...';
+            logEl.innerHTML = '';
+            logMsg('SYS', `INITIATING PROTOCOL WITH PROMPT: "${prompt}"`);
+
+            try {
+                let gsUri = null;
+                if (selectedFile) {
+                    gsUri = await uploadFileToGCS(selectedFile);
+                }
+
+                // 3. Start SSE Generation
+                logMsg('SYS', 'ESTABLISHING SECURE CONNECTION TO AGENT SWARM...');
+                
+                let queryUrl = `/api/generate?prompt=${encodeURIComponent(prompt)}`;
+                if (gsUri) {
+                    queryUrl += `&image_gs_uri=${encodeURIComponent(gsUri)}`;
+                }
+
+                const eventSource = new EventSource(queryUrl);
+
+                eventSource.onmessage = function(event) {
+                    const data = JSON.parse(event.data);
+                    
+                    if (data.agent && data.status) {
+                        logMsg(data.agent, data.status);
+                    }
+
+                    if (data.ui_theme) {
+                        logMsg('SYS', 'APPLYING DYNAMIC UX RECALIBRATION...');
+                        const color = data.ui_theme.primaryColor || data.ui_theme.primary;
+                        document.documentElement.style.setProperty('--main-color', color);
+                        body.style.color = color;
+                        document.querySelectorAll('.btn, input, .terminal, .viewer-3d, .face').forEach(el => {
+                            if (el.style) {
+                                el.style.borderColor = color;
+                                if (el.tagName === 'INPUT' || el.tagName === 'BUTTON') {
+                                    el.style.color = color;
+                                }
+                            }
+                        });
+                    }
+
+                    if (data.type === 'scene_metadata' && data.ai_texture_url) {
+                        logMsg('SYS', 'RECEIVING VIRTUAL TEXTURE MAPS...');
+                        cubeFaces.forEach(face => {
+                            face.style.backgroundImage = `url(${data.ai_texture_url})`;
+                            face.style.backgroundColor = 'transparent';
+                            face.innerText = '';
+                        });
+                    }
+
+                    if (data.complete) {
+                        eventSource.close();
+                        generateBtn.disabled = false;
+                        generateBtn.innerText = 'EXECUTE GENERATION SEQUENCE';
+                        logMsg('SYS', 'PROTOCOL COMPLETE. AWAITING NEW COMMANDS.');
+                    }
+                };
+
+                eventSource.onerror = function(err) {
+                    console.error("EventSource failed");
+                    logMsg('SYS', 'ERROR: CONNECTION TO SWARM LOST.');
+                    eventSource.close();
+                    generateBtn.disabled = false;
+                    generateBtn.innerText = 'EXECUTE GENERATION SEQUENCE';
+                };
+
+            } catch (err) {
+                logMsg('ERROR', err.message);
+                generateBtn.disabled = false;
+                generateBtn.innerText = 'EXECUTE GENERATION SEQUENCE';
+            }
+        });
+    </script>
+</body>
+</html>

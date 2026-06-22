@@ -1,0 +1,17 @@
+{
+  "name": "SupervisorAgent",
+  "version": "1.0.0",
+  "description": "Agent orchestreur no-code, rédige les fichiers .veli.",
+  "capabilities": [
+    "generate_veli",
+    "orchestrate_workflow"
+  ],
+  "dependencies": [
+    "EngineerAgent",
+    "UXAgent"
+  ],
+  "a2a_protocol": {
+    "supported_messages": ["START_WORKFLOW", "veli_READY"],
+    "endpoint": "grpc://agent-supervisor.internal"
+  }
+}

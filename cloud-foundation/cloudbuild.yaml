@@ -1,0 +1,33 @@
+steps:
+  # Étape 1 : Source & Linting Terraform
+  - name: 'hashicorp/terraform:1.5.0'
+    args: ['fmt', '-check']
+    dir: 'cloud-foundation'
+    id: 'terraform-fmt'
+
+  # Étape 2 : Init Terraform
+  - name: 'hashicorp/terraform:1.5.0'
+    args: ['init']
+    dir: 'cloud-foundation'
+    id: 'terraform-init'
+
+  # Étape 3 : Plan Terraform (Validation avant déploiement)
+  - name: 'hashicorp/terraform:1.5.0'
+    args: ['plan']
+    dir: 'cloud-foundation'
+    id: 'terraform-plan'
+
+  # Étape 4 : Boucle AgentOps (Tests d'évaluation quantitatifs de l'Agent Ingénieur)
+  - name: 'python:3.10-slim'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        pip install pytest
+        # Évaluation contre un jeu de données prédéfini pour éviter les régressions
+        pytest ../agents-backend/tests/
+    dir: 'cloud-foundation'
+    id: 'agentops-evaluation'
+
+options:
+  logging: CLOUD_LOGGING_ONLY

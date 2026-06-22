@@ -1,0 +1,6 @@
+google-cloud-aiplatform
+google-cloud-secret-manager
+
+# Dépendances pour la sécurité (SAST/SCA mock de la phase 4)
+# safety==2.3.5
+# bandit==1.7.5

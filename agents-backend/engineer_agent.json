@@ -1,0 +1,16 @@
+{
+  "name": "EngineerAgent",
+  "version": "1.0.0",
+  "description": "Agent responsable de la génération des textures (fichier .bmap).",
+  "capabilities": [
+    "compile_bmap",
+    "vertex_ai_inference"
+  ],
+  "dependencies": [
+    "cloud_sql_audit"
+  ],
+  "a2a_protocol": {
+    "supported_messages": ["GENERATE_SKIN", "STATUS_CHECK"],
+    "endpoint": "grpc://agent-engineer.internal"
+  }
+}

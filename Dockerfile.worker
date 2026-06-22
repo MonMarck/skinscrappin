@@ -1,0 +1,34 @@
+# 1. Image de base Python (optimisée pour la rapidité)
+FROM python:3.12-slim
+
+# 2. Désactiver les prompts interactifs de Linux
+ENV DEBIAN_FRONTEND=noninteractive
+
+# 3. INSTALLATION DE LA FORGE 3D (Blender + Librairies Headless)
+# libgl1-mesa-glx et les autres créent l'écran fantôme pour Blender
+RUN apt-get update && apt-get install -y \
+    blender \
+    libgl1-mesa-glx \
+    libxrender1 \
+    libxxf86vm1 \
+    libxi6 \
+    wget \
+    unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# 4. Préparation de l'établi
+WORKDIR /app
+
+# 5. Dépendances Python pour interagir avec Google Cloud (Storage/PubSub)
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# 6. Copie du code du Mécano (Le script qui écoute Pub/Sub)
+COPY worker.py ./
+
+# 7. Copie de la Chambre Noire (Scripts Blender et Gabarits 3D de Wreckfest)
+COPY scripts/ ./scripts/
+COPY assets/ ./assets/
+
+# 8. Allumage du Mécano !
+CMD ["python", "worker.py"]

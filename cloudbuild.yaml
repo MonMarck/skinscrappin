@@ -1,0 +1,47 @@
+steps:
+  # Étape 1 : Build de validation (Installation des dépendances pour s'assurer qu'il n'y a pas d'erreur de résolution)
+  - name: 'python:3.13-slim'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - 'pip install uv && uv pip install --system -e ".[dev]" --break-system-packages'
+
+  # Étape 2 : Évaluation AgentOps (Désactivée temporairement en l'absence de dataset)
+  # - name: 'python:3.13-slim'
+  #   entrypoint: 'bash'
+  #   args:
+  #     - '-c'
+  #     - |
+  #       pip install uv
+  #       uv pip install --system -e ".[eval]" --break-system-packages
+  #       agents-cli eval grade
+
+  # Étape 2.5 : Transfert du code du Worker GPU vers Cloud Storage
+  - name: 'gcr.io/cloud-builders/gsutil'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        echo "📦 Upload des scripts GPU vers GCS..."
+        gsutil cp app/worker.py gs://skinmaker-assets-$_ENV/code/
+        gsutil cp app/scripts/bake_texture_mz.py gs://skinmaker-assets-$_ENV/code/
+        gsutil cp deployment/terraform/scripts/idle-shutdown.sh gs://skinmaker-assets-$_ENV/scripts/
+
+  # Étape 2 : Build et Déploiement Natif sur Cloud Run (gère automatiquement Artifact Registry)
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'skinmaker-agent'
+      - '--source'
+      - '.'
+      - '--region'
+      - 'us-east1'
+      - '--platform'
+      - 'managed'
+      - '--allow-unauthenticated'
+      - '--quiet'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
