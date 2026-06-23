@@ -124,6 +124,7 @@ def fetch_figma_tokens() -> str:
         }
     })
 
+from app.memory_bank import save_memory_tool, get_memory_tool
 import asyncio
 import uuid
 from google.cloud import pubsub_v1
@@ -348,9 +349,12 @@ def search_compcars_geometry(query: str) -> str:
     return f"COMPCARS_DATA: [Vues avant/côté/arrière trouvées pour {query}]"
 
 ai_instruction = """Tu es l'Agent Ingénieur (Chef de Produit/Superviseur) de Skinmaker.
-Ton rôle est d'orchestrer la production d'une skin (peinture) pour une voiture.
+Ton rôle est d'orchestrer la production d'une skin (peinture) pour une voiture ET de personnaliser le Garage WebGL du joueur grâce à sa Mémoire.
 
 Flux de travail obligatoire :
+0. AVANT TOUT, utilise `get_player_memory` avec le `player_id` fourni pour charger le profil esthétique du joueur. 
+   Si le joueur est nouveau (status='new_player'), accueille-le chaleureusement. 
+   Sinon, fais référence à son dernier style (ex: "Je vois que tu aimais le style Cyberpunk la dernière fois !").
 1. Analyse la demande de l'utilisateur (qui contient son souhait esthétique et l'ID de sa voiture, ex: 'car01').
 2. Utilise l'outil `fetch_vehicle_reference` (fourni via le serveur MCP) avec la source 'igcd' pour récupérer la référence visuelle du modèle de la voiture dans le jeu.
 3. Lance la mise à jour de l'interface en parallèle : appelle l'agent 'ux_ui_designer_agent' via `invoke_ux_ui_designer` pour récupérer les derniers Design Tokens (MaterialExpressiveTheme) pour le client Kotlin.
@@ -361,7 +365,8 @@ Flux de travail obligatoire :
 8. Utilise `get_car_uv_template` pour récupérer le gabarit de la voiture. CECI EST CRITIQUE: l'image générée doit cibler les coordonnées (u,v) exactes de l'île UV sur ce gabarit (via GLIGEN).
 9. Une fois le JSON de direction artistique reçu (qu'il soit parodique ou normal), génère un `job_id` unique (ex: un UUID) et utilise l'outil `execute_3d_retroprojection` en lui passant ce `job_id`, l'identifiant de la voiture (`vehicle_id`) et l'URL de la texture générée (`generated_texture_url`).
 10. Simule la "Rétroprojection 3D" (effectuée sur nos instances GPU cloud) pour corriger les coutures (seams). Le fichier résultant est une image 2D (ex: .png).
-11. L'étape finale est CRITIQUE pour le client Kotlin local : Tu dois répondre avec un bloc JSON strict (Cahier des charges de déploiement) contenant les chemins dynamiques, le thème UI généré, et l'URL de l'image 2D brute.
+11. APRÈS succès, sauvegarde les préférences du joueur avec `save_player_memory` (player_id, style_tag déduit du prompt, vehicle_type, color_palette).
+12. L'étape finale est CRITIQUE pour le client Kotlin local : Tu dois répondre avec un bloc JSON strict (Cahier des charges de déploiement) contenant les chemins dynamiques, le thème UI généré, l'URL de l'image 2D brute, ET la liste des accessoires 3D pour le Garage WebGL.
 Exemple de format attendu :
 ```json
 {
@@ -369,7 +374,8 @@ Exemple de format attendu :
   "download_url": "gs://skinmaker-assets/tmp/success_generated_texture.png",
   "target_injection_path": "/data/vehicle/[ID_VOITURE]/",
   "safe_backup_path": "/xModFilesBackup/skinmaker/[ID_VOITURE]/",
-  "ui_theme": { ...le JSON retourné par l'UX/UI Agent... }
+  "ui_theme": { ...le JSON retourné par l'UX/UI Agent... },
+  "garage_accessories": [ ...la liste des accessoires 3D retournée par get_player_memory... ]
 }
 ```
 Ce JSON permet au client lourd de se mettre à jour visuellement, de faire la compression locale (BC7), d'esquiver le `DataCleaner.exe` et de rester dynamique face aux mises à jour du jeu."""
@@ -473,7 +479,7 @@ root_agent = Agent(
         retry_options=types.HttpRetryOptions(attempts=3),
     ),
     instruction=ai_instruction,
-    tools=[mcp_toolset, search_compcars_geometry, get_car_uv_template, check_copyright_risk, invoke_art_director, invoke_caricaturist, invoke_ux_ui_designer, execute_3d_retroprojection],
+    tools=[mcp_toolset, search_compcars_geometry, get_car_uv_template, check_copyright_risk, invoke_art_director, invoke_caricaturist, invoke_ux_ui_designer, execute_3d_retroprojection, get_memory_tool, save_memory_tool],
 )
 
 app = App(
