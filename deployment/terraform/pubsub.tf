@@ -23,6 +23,7 @@ resource "google_pubsub_subscription" "gpu_worker_pull" {
 
   # Configurations spécifiques pour protéger les Spot VMs :
   ack_deadline_seconds = 600 # Donne 10 minutes à Blender pour finir le rendu
+  message_retention_duration = "86400s"
   
   expiration_policy {
     ttl = "86400s" # 24h avant l'expiration si aucune VM n'est en ligne

@@ -15,3 +15,9 @@ variable "zone" {
   description = "The default compute zone"
   default     = "us-east1-c"
 }
+
+variable "env" {
+  type        = string
+  description = "Environment (e.g. dev, prod)"
+  default     = "dev"
+}

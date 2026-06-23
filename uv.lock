@@ -937,6 +937,22 @@ wheels = [
 ]
 
 [[package]]
+name = "google-cloud-modelarmor"
+version = "0.7.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "google-api-core", extra = ["grpc"] },
+    { name = "google-auth" },
+    { name = "grpcio" },
+    { name = "proto-plus" },
+    { name = "protobuf" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/82/cd/992805c34262651b27a31e2807f47d1dad630df06c9d1037577e41823027/google_cloud_modelarmor-0.7.0.tar.gz", hash = "sha256:2ac62135620cdfc610ad9d9b3f92553de0d27343b693f021fd2012f1898d4ac6", size = 166306, upload-time = "2026-06-12T18:03:24.055Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/34/d1/ca292cb90e107d29fdb33912f96437965e3ca27e3d76831852dde5527f93/google_cloud_modelarmor-0.7.0-py3-none-any.whl", hash = "sha256:a3cf05b1e6bc95ea3dd3cc3f8e19b5fdd12a249ac25b61650c32b0206e60038f", size = 142088, upload-time = "2026-06-12T18:03:05.397Z" },
+]
+
+[[package]]
 name = "google-cloud-monitoring"
 version = "2.31.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3028,6 +3044,7 @@ dependencies = [
     { name = "google-cloud-discoveryengine" },
     { name = "google-cloud-firestore" },
     { name = "google-cloud-logging" },
+    { name = "google-cloud-modelarmor" },
     { name = "google-cloud-pubsub" },
     { name = "google-cloud-storage" },
     { name = "mcp" },
@@ -3065,6 +3082,7 @@ requires-dist = [
     { name = "google-cloud-discoveryengine", specifier = ">=0.13.12" },
     { name = "google-cloud-firestore", specifier = ">=2.11.0,<3.0.0" },
     { name = "google-cloud-logging", specifier = ">=3.12.0,<4.0.0" },
+    { name = "google-cloud-modelarmor", specifier = ">=0.7.0" },
     { name = "google-cloud-pubsub", specifier = ">=2.18.0,<3.0.0" },
     { name = "google-cloud-storage", specifier = ">=3.10.0,<4.0.0" },
     { name = "mcp", specifier = ">=1.28.0" },

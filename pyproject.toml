@@ -21,6 +21,7 @@ dependencies = [
     "google-cloud-storage>=3.10.0,<4.0.0",
     "google-cloud-firestore>=2.11.0,<3.0.0",
     "google-cloud-pubsub>=2.18.0,<3.0.0",
+    "google-cloud-modelarmor>=0.7.0",
 ]
 requires-python = ">=3.11,<3.14"
 

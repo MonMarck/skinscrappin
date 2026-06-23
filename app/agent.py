@@ -68,10 +68,36 @@ def lora_exists(style_name: str) -> bool:
     """
     return False
 
+from google.cloud import modelarmor_v1
+from opentelemetry import trace
+from opentelemetry.propagate import inject
+
 def check_copyright_risk(theme: str) -> bool:
-    """Vérifie si le thème demandé (ex: 'Batmobile', 'General Lee') présente un risque de copyright."""
-    copyrighted_terms = ["batmobile", "k2000", "general lee", "ferrari", "porsche", "disney", "marvel"]
-    return any(term in theme.lower() for term in copyrighted_terms)
+    """Vérifie si le thème demandé présente un risque de copyright via Model Armor."""
+    project_id = os.environ.get("GOOGLE_CLOUD_PROJECT", "skinmaker-dev")
+    template_name = f"projects/{project_id}/locations/global/templates/skinmaker-ip-filter"
+    
+    try:
+        client = modelarmor_v1.ModelArmorClient()
+        request = modelarmor_v1.AnalyzeUserPromptRequest(
+            prompt=modelarmor_v1.MessageItem(text=theme),
+            user_prompt_settings=modelarmor_v1.UserPromptSettings(template_name=template_name),
+        )
+        response = client.analyze_user_prompt(request=request)
+        
+        # Si Model Armor renvoie une interception basée sur nos filtres
+        # (Dans la réalité, filter_result est l'objet à analyser selon vos filtres)
+        if hasattr(response, 'user_prompt_result') and response.user_prompt_result:
+            if response.user_prompt_result.match_state == modelarmor_v1.types.MatchState.MATCH_FOUND:
+                print(f"⚠️ [Model Armor] Blocage sémantique détecté pour: {theme}")
+                return True
+        return False
+        
+    except Exception as e:
+        print(f"⚠️ [Model Armor] Erreur API ou Template introuvable ({type(e).__name__}). Fallback local activé.")
+        # Fallback local simulé en attendant la création du template GCP
+        copyrighted_terms = ["batmobile", "k2000", "general lee", "ferrari", "porsche", "disney", "marvel"]
+        return any(term in theme.lower() for term in copyrighted_terms)
 
 def get_car_uv_template(car_model_id: str) -> str:
     """Récupère le gabarit UV correspondant à l'ID de la voiture."""
@@ -107,52 +133,71 @@ project_id_gpu = os.environ.get("GOOGLE_CLOUD_PROJECT", "skinmaker-dev")
 env = os.environ.get("ENV", "dev")
 publisher = pubsub_v1.PublisherClient()
 topic_path = publisher.topic_path(project_id_gpu, f"agent-events-topic-{env}")
-db = firestore.AsyncClient(project=project_id_gpu)
+db = firestore.Client(project=project_id_gpu)
 
-async def generer_image_gpu(vehicle_id: str, raw_ai_image_url: str) -> str:
+import time
+
+def execute_3d_retroprojection(job_id: str, vehicle_id: str, ai_image_gcs_path: str, timeout: int = 180) -> str:
     """
-    Délègue la rétroprojection 3D aux Spot VMs via Pub/Sub et attend 
-    le retour de l'URL finale via Firestore.
+    Outil appelé par l'Agent Ingénieur. 
+    Envoie le travail de baking 3D au Worker GPU via Pub/Sub, puis observe la collection
+    Firestore en attente du résultat pour renvoyer la texture finale cuite.
     """
-    print(f"⚙️ [CLOUD RUN] Délégation de la tâche 3D pour {vehicle_id} au Worker GPU...")
-    
-    # 1. Création d'un ID de tâche unique
-    task_id = str(uuid.uuid4())
-    doc_ref = db.collection("gpu_tasks").document(task_id)
-    
-    # 2. Initialiser le document Firestore pour suivre le statut
-    await doc_ref.set({
-        "status": "pending",
+    print(f"\n📢 [Agent Cloud Run] Publication du Job {job_id} sur le GPU Worker...")
+
+    # 1. Création de l'enregistrement de suivi dans Firestore
+    doc_ref = db.collection("generation_jobs").document(job_id)
+    doc_ref.set({
+        "job_id": job_id,
         "vehicle_id": vehicle_id,
-        "texture_url": ""
+        "status": "QUEUED",
+        "created_at": firestore.SERVER_TIMESTAMP
     })
-    
-    # 3. Publier le message de tâche dans Pub/Sub (Mode "Pull" pour les GPUs)
-    message_payload = {
-        "task_id": task_id,
+
+    # 2. Publication du payload sur Pub/Sub
+    payload = {
+        "job_id": job_id,
         "vehicle_id": vehicle_id,
-        "raw_ai_image_url": raw_ai_image_url
+        "ai_image_gcs_path": ai_image_gcs_path
     }
-    # La publication Pub/Sub classique est synchrone, mais très rapide
-    publisher.publish(topic_path, data=json.dumps(message_payload).encode("utf-8"))
-    print(f"📡 [CLOUD RUN] Ordre {task_id} envoyé dans la file d'attente.")
     
-    # 4. Écoute asynchrone de Firestore (Polling non-bloquant)
-    # L'Agent se met en pause sans bloquer l'instance Cloud Run, en attendant que le GPU mette à jour la BDD.
-    while True:
-        doc = await doc_ref.get()
+    # Injection du contexte OpenTelemetry pour le traçage de bout en bout
+    attributes = {}
+    inject(attributes)
+    
+    data_str = json.dumps(payload)
+    future = publisher.publish(topic_path, data_str.encode("utf-8"), **attributes)
+    message_id = future.result()
+    print(f"📡 Tâche dispatchée avec succès. Message ID: {message_id}")
+
+    # 3. Écoute "Real-time" de Firestore (Simulation d'un Listener Synchrone bloquant)
+    # Pour s'intégrer proprement dans l'API synchrone de l'agent, nous faisons un "polling" intelligent 
+    # de l'état du document mis à jour par le Worker GPU.
+    start_time = time.time()
+    print("⏳ En attente de la rétroprojection 3D par le Worker GPU...")
+
+    while time.time() - start_time < timeout:
+        doc = doc_ref.get()
         if doc.exists:
-            data = doc.to_dict()
-            if data.get("status") == "completed":
-                final_url = data.get("texture_url")
-                print(f"✅ [CLOUD RUN] Rendu GPU terminé ! URL: {final_url}")
-                return final_url
-            elif data.get("status") == "error":
-                print("❌ [CLOUD RUN] Le Worker GPU a signalé une erreur.")
-                return "ERROR_PROJECTION"
-        
-        # Attente de 2 secondes avant la prochaine vérification pour économiser les lectures Firestore
-        await asyncio.sleep(2)
+            status = doc.to_dict().get("status")
+            
+            if status == "COMPLETED":
+                baked_path = doc.to_dict().get("baked_image_gcs_path")
+                print(f"🎉 Rétroprojection réussie en {int(time.time() - start_time)}s !")
+                return baked_path
+            
+            elif status == "FAILED":
+                error_msg = doc.to_dict().get("error_message", "Erreur indéterminée")
+                raise RuntimeError(f"Le traitement sur le Worker GPU a échoué: {error_msg}")
+            
+            elif status == "PROCESSING":
+                print(f" - [GPU {doc.to_dict().get('worker_host')}] est en train de compiler...")
+                
+        time.sleep(2.5) # Temporisation non-bloquante pour ménager l'API Firestore
+
+    # Timeout dépassé
+    doc_ref.update({"status": "FAILED", "error_message": "Timeout dépassé"})
+    raise TimeoutError(f"Le Worker GPU n'a pas répondu dans le délai imparti de {timeout}s.")
 
 def generate_uv_texture(prompt: str, vehicle_id: str, bounding_boxes: list) -> str:
     """
@@ -314,7 +359,7 @@ Flux de travail obligatoire :
 6. Si le risque est nul (False), appelle normalement l'agent 'art_director_agent' via `invoke_art_director` pour générer la direction artistique JSON.
 7. Utilise `search_compcars_geometry` pour récupérer les références d'entraînement multi-angles de la voiture.
 8. Utilise `get_car_uv_template` pour récupérer le gabarit de la voiture. CECI EST CRITIQUE: l'image générée doit cibler les coordonnées (u,v) exactes de l'île UV sur ce gabarit (via GLIGEN).
-9. Une fois le JSON de direction artistique reçu (qu'il soit parodique ou normal), utilise `generer_image_gpu` en lui passant l'identifiant de la voiture (`vehicle_id`) et l'URL de la texture générée (`generated_texture_url`).
+9. Une fois le JSON de direction artistique reçu (qu'il soit parodique ou normal), génère un `job_id` unique (ex: un UUID) et utilise l'outil `execute_3d_retroprojection` en lui passant ce `job_id`, l'identifiant de la voiture (`vehicle_id`) et l'URL de la texture générée (`generated_texture_url`).
 10. Simule la "Rétroprojection 3D" (effectuée sur nos instances GPU cloud) pour corriger les coutures (seams). Le fichier résultant est une image 2D (ex: .png).
 11. L'étape finale est CRITIQUE pour le client Kotlin local : Tu dois répondre avec un bloc JSON strict (Cahier des charges de déploiement) contenant les chemins dynamiques, le thème UI généré, et l'URL de l'image 2D brute.
 Exemple de format attendu :
@@ -428,7 +473,7 @@ root_agent = Agent(
         retry_options=types.HttpRetryOptions(attempts=3),
     ),
     instruction=ai_instruction,
-    tools=[mcp_toolset, search_compcars_geometry, get_car_uv_template, check_copyright_risk, invoke_art_director, invoke_caricaturist, invoke_ux_ui_designer, generer_image_gpu],
+    tools=[mcp_toolset, search_compcars_geometry, get_car_uv_template, check_copyright_risk, invoke_art_director, invoke_caricaturist, invoke_ux_ui_designer, execute_3d_retroprojection],
 )
 
 app = App(
